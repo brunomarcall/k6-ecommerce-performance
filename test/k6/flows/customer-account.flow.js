@@ -8,8 +8,7 @@ import { thinkTime } from '../lib/think-time.js';
 
 const ORDER_STATUS = [undefined, 'PENDING', 'DELIVERED'];
 
-// Cliente existente acessando a própria conta.
-// DATA DRIVEN: cada iteração usa um cliente diferente do arquivo customers.json (SharedArray).
+// cliente já cadastrado acessando a conta (um cliente do customers.json por iteração)
 export function customerAccountFlow() {
   group('Conta do cliente', () => {
     const customer = customers[exec.scenario.iterationInTest % customers.length];
@@ -18,7 +17,6 @@ export function customerAccountFlow() {
     if (!token) return;
     thinkTime();
 
-    // O token obtido no login é reaproveitado em todas as requests abaixo
     getAuthMe(token);
     getMyProfile(token, customer.email);
     thinkTime();

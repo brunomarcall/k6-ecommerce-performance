@@ -1,12 +1,6 @@
-// Teste de performance da API de eCommerce (ecommerce_performance_lab_api)
-//
-// Executar (a partir da raiz do repositório, com a API rodando em http://localhost:3000):
-//   k6 run test/k6/main.test.js                       -> modelo fechado + modelo aberto
-//   k6 run -e TEST_TYPE=closed test/k6/main.test.js   -> só modelo fechado (VUs)
-//   k6 run -e TEST_TYPE=open   test/k6/main.test.js   -> só modelo aberto (throughput)
-//
-// Este arquivo apenas orquestra: opções, setup e cenários. A lógica fica nos módulos
-// (config/, lib/, requests/, flows/) -> MODULARIZAÇÃO.
+// k6 run test/k6/main.test.js
+// k6 run -e TEST_TYPE=closed test/k6/main.test.js
+// k6 run -e TEST_TYPE=open test/k6/main.test.js
 
 import { fail } from 'k6';
 import { ENV } from './config/env.js';
@@ -22,10 +16,7 @@ import { purchaseFlow } from './flows/purchase.flow.js';
 
 export { options } from './config/options.js';
 
-// SETUP: executa UMA única vez antes da carga.
-// Valida que a API está no ar, autentica o administrador e cria uma categoria
-// (com nome único) que será usada pelos VUs no cadastro de produtos.
-// O objeto retornado é entregue como parâmetro para as funções dos cenários.
+// roda uma vez antes do teste: checa a API, loga o admin e cria uma categoria pros produtos
 export function setup() {
   if (getStatus().status !== 200) fail(`API indisponível em ${ENV.BASE_URL}`);
 
@@ -39,21 +30,21 @@ export function setup() {
   return { adminToken, categoryId };
 }
 
-// Mix de comportamento dos usuários (cada iteração executa uma jornada).
+// cada iteração sorteia uma jornada
 function userJourney(setupData) {
   const dice = Math.random();
-  if (dice < 0.4) browseCatalogFlow(); // 40% navegam no catálogo
-  else if (dice < 0.65) customerAccountFlow(); // 25% acessam a conta
-  else if (dice < 0.9) purchaseFlow(); // 25% compram
-  else adminCatalogFlow(setupData); // 10% administram o catálogo
+  if (dice < 0.4) browseCatalogFlow(); // 40%
+  else if (dice < 0.65) customerAccountFlow(); // 25%
+  else if (dice < 0.9) purchaseFlow(); // 25%
+  else adminCatalogFlow(setupData); // 10%
 }
 
-// Função executada pelo cenário de MODELO FECHADO (ramping-vus)
+// cenário closed_model
 export function closedModel(setupData) {
   userJourney(setupData);
 }
 
-// Função executada pelo cenário de MODELO ABERTO (ramping-arrival-rate)
+// cenário open_model
 export function openModel(setupData) {
   userJourney(setupData);
 }

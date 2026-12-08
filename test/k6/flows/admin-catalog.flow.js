@@ -4,11 +4,10 @@ import { json } from '../lib/http-client.js';
 import { thinkTime } from '../lib/think-time.js';
 import { createProduct, getProductStock, updateProduct } from '../requests/catalog.requests.js';
 
-// Administrador cadastrando produtos.
-// Usa o token do admin e a categoria criados na função setup() (dados de outra request).
+// admin cadastrando produto (token e categoria vêm do setup)
 export function adminCatalogFlow(setupData) {
   group('Administração do catálogo', () => {
-    const product = buildProduct(setupData.categoryId); // nome único gerado dinamicamente
+    const product = buildProduct(setupData.categoryId);
     const res = createProduct(setupData.adminToken, product);
     const productId = json(res, 'id');
     if (!productId) return;

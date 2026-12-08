@@ -2,11 +2,10 @@ import http from 'k6/http';
 import { ENV } from '../config/env.js';
 import { appServerErrors } from './metrics.js';
 
-// Cliente HTTP base: monta URL, cabeçalhos JSON, token Bearer e tags.
-// Todas as requests do projeto passam por aqui.
+// Todas as requests passam por aqui (url, headers, token e tags)
 export function request(method, path, { endpoint, body, token, query } = {}) {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`; // reaproveita o token gerado no login
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const qs = query
     ? '?' +
@@ -23,13 +22,13 @@ export function request(method, path, { endpoint, body, token, query } = {}) {
     { headers, tags: { endpoint, name: endpoint } },
   );
 
-  // Erros da aplicação (5xx) são contabilizados em uma métrica customizada por endpoint.
+  // conta os erros 5xx por endpoint
   if (res.status >= 500) appServerErrors.add(1, { endpoint, status: String(res.status) });
 
   return res;
 }
 
-// Faz o parse do corpo sem quebrar o teste quando a resposta não é JSON.
+// res.json() quebra se o corpo não for JSON (ex: erro), então trata aqui
 export function json(res, selector) {
   try {
     return selector ? res.json(selector) : res.json();

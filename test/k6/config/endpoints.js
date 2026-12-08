@@ -1,7 +1,5 @@
-// Nome lógico de cada endpoint exercitado pelo teste.
-// Ele é usado como tag "endpoint" (e "name") em todas as requests, o que permite:
-//  - agrupar URLs dinâmicas (/products/123 -> GET /products/:id);
-//  - criar thresholds por endpoint e medir o SLO de cada um isoladamente.
+// Nome de cada endpoint, usado na tag "endpoint" das requests.
+// Serve pra agrupar URLs com id (/products/123 vira GET /products/:id) e pra ter threshold por endpoint.
 export const ENDPOINTS = {
   STATUS: 'GET /status',
   REGISTER: 'POST /auth/register',
@@ -25,7 +23,7 @@ export const ENDPOINTS = {
   ORDERS_STATUS: 'PATCH /orders/:id/status',
 };
 
-// Endpoints exercitados durante a carga (os de setup ficam de fora dos thresholds por endpoint)
+// status e criação de categoria só rodam no setup, então ficam fora dos thresholds
 export const LOAD_ENDPOINTS = Object.values(ENDPOINTS).filter(
   (e) => e !== ENDPOINTS.STATUS && e !== ENDPOINTS.CATEGORIES_CREATE,
 );

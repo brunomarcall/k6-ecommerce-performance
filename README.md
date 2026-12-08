@@ -1,178 +1,100 @@
-# Testes de Performance com k6 — API de eCommerce
+# k6-ecommerce-performance
 
-Projeto de teste de carga com [k6](https://k6.io) para a API
-[ecommerce_performance_lab_api](https://github.com/tiagotaq/ecommerce_performance_lab_api),
-desenvolvido para o **Desafio de Testes de Performance com K6**.
+Trabalho do desafio de testes de performance com k6. Os testes foram feitos na API de eCommerce
+disponibilizada no curso: https://github.com/tiagotaq/ecommerce_performance_lab_api
 
-O teste simula quatro perfis de usuário (visitante navegando no catálogo, cliente acessando a
-conta, comprador e administrador) e aplica carga com **modelo fechado** (usuários virtuais) e
-**modelo aberto** (throughput), validando o SLO da API (duração média ≤ 400 ms e erros ≤ 1%)
-em cada endpoint.
+O script simula quatro tipos de usuário (visitante navegando no catálogo, cliente acessando a
+conta, comprador e admin cadastrando produto) e roda em dois cenários: um com modelo fechado
+(quantidade de VUs) e outro com modelo aberto (iterações por segundo). Todos os endpoints são
+validados contra o SLO pedido no desafio (média até 400ms e no máximo 1% de erro).
 
----
+## Como rodar
 
-## Sumário
+Precisa ter o k6 instalado (usei a versão 2.4.0) e Node 18+ pra subir a API.
 
-- [Pré-requisitos](#pré-requisitos)
-- [Como executar](#como-executar)
-- [Variáveis de ambiente](#variáveis-de-ambiente)
-- [Estrutura do projeto](#estrutura-do-projeto)
-- [Onde cada conceito foi aplicado](#onde-cada-conceito-foi-aplicado)
-- [Relatórios gerados](#relatórios-gerados)
-- [Bônus — endpoints fora do SLO](#bônus--endpoints-fora-do-slo)
-
----
-
-## Pré-requisitos
-
-- [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) (testado com a versão v2.4.0)
-- Node.js 18+ (somente para subir a API)
-- Acesso à internet na primeira execução (o `handleSummary` importa o `textSummary` de `jslib.k6.io`)
-
-## Como executar
-
-**1. Subir a API de eCommerce** (em outro terminal):
+Primeiro sobe a API em outro terminal:
 
 ```bash
 git clone https://github.com/tiagotaq/ecommerce_performance_lab_api.git
 cd ecommerce_performance_lab_api
 npm install
-npm start          # http://localhost:3000
+npm start
 ```
 
-**2. Rodar o teste** (na raiz deste repositório):
+Depois, na raiz deste repositório:
 
 ```bash
-# Modelo fechado + modelo aberto (sequenciais, ~4min30s)
 k6 run test/k6/main.test.js
+```
 
-# Somente modelo fechado (VUs) ou somente modelo aberto (throughput)
+Isso roda o modelo fechado e em seguida o modelo aberto (uns 4min30s no total). Pra rodar só um deles:
+
+```bash
 k6 run -e TEST_TYPE=closed test/k6/main.test.js
 k6 run -e TEST_TYPE=open test/k6/main.test.js
-
-# Smoke test rápido (~20s) para validar o ambiente
-k6 run -e TEST_TYPE=closed -e VUS=2 -e RAMP_UP=5s -e PLATEAU=10s -e RAMP_DOWN=5s test/k6/main.test.js
 ```
 
-**3. Gerar o web dashboard em HTML:**
+Pra gerar o web dashboard em HTML:
 
 ```bash
-# macOS / Linux
 K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=reports/dashboard.html k6 run test/k6/main.test.js
 ```
 
+No Windows (PowerShell):
+
 ```powershell
-# Windows (PowerShell)
 $env:K6_WEB_DASHBOARD="true"; $env:K6_WEB_DASHBOARD_EXPORT="reports/dashboard.html"; k6 run test/k6/main.test.js
 ```
 
-Durante a execução o dashboard fica disponível em <http://localhost:5665>; ao final, o HTML é
-salvo em `reports/dashboard.html`.
+Os mesmos comandos estão como scripts no `package.json` (`npm test`, `npm run test:closed`,
+`npm run test:open`, `npm run test:smoke`, `npm run test:dashboard`).
 
-Também há atalhos no `package.json` (`npm test`, `npm run test:closed`, `npm run test:open`,
-`npm run test:smoke`, `npm run test:dashboard`).
+Obs: o teste termina com alguns thresholds reprovados (exit code 99). Isso é esperado, porque a API
+fica lenta e começa a dar erro com carga. Os detalhes estão na parte do bônus no final.
 
-> **Importante:** a API propositalmente degrada com carga alta, então é **esperado** que alguns
-> thresholds falhem (o k6 termina com código de saída `99`). Isso é o próprio resultado do
-> teste: os endpoints que violam o SLO estão descritos na seção [Bônus](#bônus--endpoints-fora-do-slo).
+Obs 2: o `handleSummary` importa o `textSummary` do jslib.k6.io, então precisa de internet.
 
-## Variáveis de ambiente
-
-Todas são opcionais (possuem valor padrão) e são lidas em [`test/k6/config/env.js`](test/k6/config/env.js).
-Passe-as com `-e NOME=valor`.
-
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `BASE_URL` | `http://localhost:3000` | URL da API |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@ecommerce.local` / `123456` | Credenciais usadas no `setup()` |
-| `TEST_TYPE` | `all` | `closed`, `open` ou `all` (os dois em sequência) |
-| `VUS` | `10` | Pico de usuários virtuais do modelo fechado |
-| `RATE` | `15` | Pico de iterações/segundo do modelo aberto |
-| `PRE_ALLOCATED_VUS` / `MAX_VUS` | `50` / `300` | VUs disponíveis para o modelo aberto |
-| `RAMP_UP` / `PLATEAU` / `RAMP_DOWN` | `30s` / `1m` / `30s` | Duração das fases (stages) |
-| `THINK_MIN` / `THINK_MAX` | `0.5` / `1.5` | Think time aleatório (segundos) |
-| `SLO_AVG_MS` / `SLO_ERROR_RATE` | `400` / `0.01` | SLO usado nos thresholds |
-| `REPORT_DIR` | `reports` | Pasta dos relatórios do `handleSummary` |
-
-## Estrutura do projeto
+## Estrutura
 
 ```
-.
-├── README.md
-├── package.json                  # atalhos npm para os comandos do k6
-├── docs/
-│   ├── EVIDENCIAS-BONUS.md       # evidências dos endpoints fora do SLO
-│   └── img/                      # prints do web dashboard
-├── reports/                      # relatórios das execuções (dashboard HTML, resumo, SLO)
-│   ├── dashboard.html            # web dashboard da execução completa
-│   ├── closed-model/
-│   └── open-model/
-└── test/
-    └── k6/
-        ├── main.test.js          # ponto de entrada: options, setup, cenários, handleSummary
-        ├── config/
-        │   ├── env.js            # variáveis de ambiente
-        │   ├── endpoints.js      # nome/tag de cada endpoint
-        │   └── options.js        # cenários (modelo fechado/aberto), stages e thresholds
-        ├── data/                 # massa de dados (Data Driven Test)
-        │   ├── customers.json
-        │   ├── searches.json
-        │   └── categories.json
-        ├── lib/
-        │   ├── http-client.js    # wrapper HTTP (URL, headers, token, tags)
-        │   ├── data-factory.js   # geração de dados únicos
-        │   ├── test-data.js      # SharedArray
-        │   ├── metrics.js        # métricas customizadas
-        │   ├── think-time.js     # sleep aleatório
-        │   └── summary.js        # handleSummary + relatório de SLO por endpoint
-        ├── requests/             # uma função por endpoint, com seus checks
-        │   ├── auth.requests.js
-        │   ├── users.requests.js
-        │   ├── catalog.requests.js
-        │   ├── cart.requests.js
-        │   └── orders.requests.js
-        └── flows/                # jornadas de usuário que combinam as requests
-            ├── browse-catalog.flow.js
-            ├── customer-account.flow.js
-            ├── purchase.flow.js
-            └── admin-catalog.flow.js
+test/k6/
+  main.test.js       arquivo principal (options, setup, cenários e handleSummary)
+  config/            variáveis de ambiente, nomes dos endpoints, cenários e thresholds
+  data/              massa de dados em JSON
+  lib/               cliente http, geração de dados, SharedArray, métricas, think time, resumo
+  requests/          uma função por endpoint, já com os checks
+  flows/             as jornadas de usuário
+reports/             dashboard e relatórios das execuções
+docs/                documento do bônus
 ```
 
-Cada iteração sorteia uma jornada (em [`main.test.js`](test/k6/main.test.js)):
-
-| Jornada | Peso | Endpoints |
-|---|---:|---|
-| Navegar no catálogo | 40% | `GET /categories`, `GET /products`, `GET /search/products`, `GET /products/:id`, `GET /products/:id/stock` |
-| Conta do cliente | 25% | `POST /auth/login`, `GET /auth/me`, `GET /users/me`, `GET /orders` |
-| Compra | 25% | `POST /auth/register`, `POST /auth/login`, `GET /search/products`, `POST /cart/items`, `GET /cart`, `POST /orders`, `GET /orders/:id`, `PATCH /orders/:id/status` (ou `DELETE /cart` se o pedido falhar) |
-| Administração do catálogo | 10% | `POST /products`, `GET /products/:id/stock`, `PATCH /products/:id` |
-
----
+Cada iteração sorteia uma jornada: 40% navegação no catálogo, 25% conta do cliente, 25% compra e
+10% admin.
 
 ## Onde cada conceito foi aplicado
 
-### 1. Rampup e Rampdown (stages)
+### Rampup e rampdown (stages)
 
-Arquivo: [`test/k6/config/options.js`](test/k6/config/options.js) — função `stages()`.
+Em `test/k6/config/options.js`, a função `stages()` monta as três fases que os dois cenários
+usam: sobe a carga, mantém e desce.
 
 ```js
 function stages(target) {
   return [
-    { duration: ENV.RAMP_UP, target },        // rampup
-    { duration: ENV.PLATEAU, target },        // platô (carga sustentada)
-    { duration: ENV.RAMP_DOWN, target: 0 },   // rampdown
+    { duration: ENV.RAMP_UP, target },
+    { duration: ENV.PLATEAU, target },
+    { duration: ENV.RAMP_DOWN, target: 0 },
   ];
 }
 ```
 
-Os dois cenários usam esses stages: no modelo fechado (`ramping-vus`) o `target` é a quantidade
-de VUs (0 → 10 → 10 → 0); no modelo aberto (`ramping-arrival-rate`) o `target` é a taxa de
-iterações por segundo (1 → 15 → 15 → 0). Assim a carga sobe gradualmente, fica estável e desce
-gradualmente, nos dois modelos.
+No cenário fechado o target é a quantidade de VUs (0 até 10, mantém, volta pra 0). No aberto é a
+quantidade de iterações por segundo (1 até 15, mantém, volta pra 0).
 
-### 2. Think Time (sleep)
+### Think time (sleep)
 
-Arquivo: [`test/k6/lib/think-time.js`](test/k6/lib/think-time.js).
+Em `test/k6/lib/think-time.js`. É um `sleep` com valor aleatório entre `THINK_MIN` e `THINK_MAX`
+(0,5s e 1,5s por padrão), pra simular o usuário lendo a página entre uma ação e outra:
 
 ```js
 export function thinkTime(min = ENV.THINK_MIN, max = ENV.THINK_MAX) {
@@ -180,17 +102,12 @@ export function thinkTime(min = ENV.THINK_MIN, max = ENV.THINK_MAX) {
 }
 ```
 
-`thinkTime()` é chamado entre as ações de todas as jornadas em `test/k6/flows/` (por exemplo,
-depois de listar categorias e antes de buscar produtos em `browse-catalog.flow.js`), simulando o
-tempo que um usuário real leva para ler a página antes da próxima ação. O valor é aleatório entre
-`THINK_MIN` e `THINK_MAX` para não sincronizar os VUs.
+É chamado entre os passos dos fluxos em `test/k6/flows/`.
 
-### 3. Checks
+### Checks
 
-Arquivos: [`test/k6/requests/*.requests.js`](test/k6/requests/).
-
-Toda request tem checks de status HTTP **e** de conteúdo da resposta. Exemplo em
-`auth.requests.js`:
+Cada função em `test/k6/requests/` valida o status e alguma coisa do corpo da resposta. Ex. no
+login (`auth.requests.js`):
 
 ```js
 const ok = check(res, {
@@ -199,72 +116,72 @@ const ok = check(res, {
 });
 ```
 
-Outros exemplos: `'order create: status PENDING'`, `'cart add: produto no carrinho'`,
-`'product create: nome único salvo'`, `'users/me: e-mail do usuário logado'`. A taxa de checks
-aprovados também é um threshold (`checks: ['rate>0.95']`).
+Outros exemplos: `order create: status PENDING`, `cart add: produto no carrinho`,
+`users/me: e-mail do usuário logado`.
 
-### 4. Thresholds
+### Thresholds
 
-Arquivo: [`test/k6/config/options.js`](test/k6/config/options.js) — função `buildThresholds()`.
+Em `test/k6/config/options.js`, função `buildThresholds()`:
 
-- **SLO global:** `http_req_duration: ['avg<400', 'p(95)<1000']` e `http_req_failed: ['rate<0.01']`.
-- **Checks:** `checks: ['rate>0.95']`.
-- **SLO por endpoint:** para cada endpoint é criado um threshold usando a tag `endpoint`, por
-  exemplo `http_req_duration{endpoint:GET /products}: ['avg<400']` e
-  `http_req_failed{endpoint:POST /orders}: ['rate<0.01']`. É isso que permite apontar
-  exatamente quais endpoints violam o SLO.
-- **Métricas customizadas:** `purchase_flow_duration: ['p(95)<4000']`,
-  `login_success_rate: ['rate>0.99']`, `order_success_rate: ['rate>0.99']`,
-  `orders_created_total: ['count>0']`, `app_server_errors_total: ['count<1']`.
+- geral: `http_req_duration` com `avg<400` e `p(95)<1000`, `http_req_failed` com `rate<0.01` e
+  `checks` com `rate>0.95`;
+- por endpoint: usando a tag `endpoint` que coloquei em todas as requests, por exemplo
+  `http_req_duration{endpoint:GET /products}: ['avg<400']` e
+  `http_req_failed{endpoint:POST /orders}: ['rate<0.01']`. Foi assim que deu pra ver exatamente
+  quais endpoints estão fora do SLO;
+- nas métricas customizadas: `purchase_flow_duration`, `login_success_rate`,
+  `order_success_rate`, `orders_created_total` e `app_server_errors_total`.
 
-### 5. Geração dinâmica de dados únicos
+### Geração dinâmica de dados únicos
 
-Arquivo: [`test/k6/lib/data-factory.js`](test/k6/lib/data-factory.js).
+Em `test/k6/lib/data-factory.js`. A API não aceita e-mail repetido no cadastro (retorna 409), então
+o e-mail leva um sufixo com timestamp, número do VU, iteração e alguns caracteres aleatórios:
 
 ```js
 export function uniqueSuffix() {
+  // no setup() __VU e __ITER não existem
   const vu = typeof __VU !== 'undefined' ? __VU : 0;
   const iter = typeof __ITER !== 'undefined' ? __ITER : 0;
   return `${Date.now().toString(36)}${vu}x${iter}${randomChars(6)}`;
 }
 ```
 
-O sufixo combina timestamp + número do VU + iteração + 6 caracteres aleatórios, portanto não se
-repete entre VUs, iterações ou execuções diferentes do teste. Ele é usado em:
+O mesmo sufixo é usado no nome dos produtos (`buildProduct`) e da categoria criada no setup
+(`buildCategoryName`). Os usuários são criados no `purchase.flow.js` e os produtos no
+`admin-catalog.flow.js`.
 
-- `buildUser()` → e-mail único para `POST /auth/register` (a API retorna `409` se o e-mail repetir)
-  — usado em `purchase.flow.js`;
-- `buildProduct()` → nome único de produto para `POST /products` — usado em `admin-catalog.flow.js`;
-- `buildCategoryName()` → nome único de categoria para `POST /categories` — usado no `setup()`.
+### Reaproveitamento de dados de outra request
 
-### 6. Reaproveitamento de dados de outra request
+- o token retornado no `POST /auth/login` (função `login` em `auth.requests.js`) vai no header
+  `Authorization: Bearer` das requests autenticadas (`http-client.js`);
+- no `purchase.flow.js` cada VU cria o seu usuário uma vez e guarda o token na variável `session`
+  pra usar nas próximas iterações;
+- o id de um produto que voltou no `GET /search/products` é usado no `POST /cart/items` e no
+  `GET /products/:id`;
+- o id do pedido criado no `POST /orders` é usado no `GET /orders/:id` e no
+  `PATCH /orders/:id/status`;
+- o token do admin e o id da categoria criados no `setup()` são usados no cadastro de produtos.
 
-- **Token de autenticação:** `login()` em `auth.requests.js` extrai o `token` da resposta de
-  `POST /auth/login` e ele é enviado no header `Authorization: Bearer <token>` (montado em
-  `lib/http-client.js`) em todas as requests protegidas (`/auth/me`, `/users/me`, `/cart`,
-  `/orders`...).
-- **Sessão do comprador:** em `purchase.flow.js`, cada VU cadastra um usuário único, faz login
-  e guarda o token na variável `session`, reaproveitando-o nas iterações seguintes.
-- **Id do produto:** o `id` de um produto retornado por `GET /search/products` é usado em
-  `POST /cart/items` (`purchase.flow.js`) e em `GET /products/:id` / `GET /products/:id/stock`
-  (`browse-catalog.flow.js`).
-- **Id do pedido:** o `id` retornado por `POST /orders` é usado em `GET /orders/:id` e
-  `PATCH /orders/:id/status`.
-- **Dados do setup:** o token do administrador e o `categoryId` criados no `setup()` são usados
-  em `POST /products` e `PATCH /products/:id` (`admin-catalog.flow.js`).
+### Variáveis de ambiente
 
-### 7. Variáveis de ambiente
+Ficam todas em `test/k6/config/env.js`, lidas do `__ENV` e com valor padrão. As principais:
 
-Arquivo: [`test/k6/config/env.js`](test/k6/config/env.js). Lê `__ENV` com valores padrão
-(`BASE_URL`, `TEST_TYPE`, `VUS`, `RATE`, `RAMP_UP`, `THINK_MIN`, `SLO_AVG_MS`...). Esses
-valores são usados em `options.js` (cenários e thresholds), `http-client.js` (URL base),
-`think-time.js` e `main.test.js` (credenciais do admin). Veja a
-[tabela de variáveis](#variáveis-de-ambiente).
+| Variável | Padrão | Pra que serve |
+|---|---|---|
+| BASE_URL | http://localhost:3000 | URL da API |
+| TEST_TYPE | all | closed, open ou all |
+| VUS | 10 | pico de VUs no modelo fechado |
+| RATE | 15 | pico de iterações/s no modelo aberto |
+| RAMP_UP / PLATEAU / RAMP_DOWN | 30s / 1m / 30s | duração dos stages |
+| THINK_MIN / THINK_MAX | 0.5 / 1.5 | think time em segundos |
+| ADMIN_EMAIL / ADMIN_PASSWORD | admin@ecommerce.local / 123456 | login do admin no setup |
+| SLO_AVG_MS / SLO_ERROR_RATE | 400 / 0.01 | valores usados nos thresholds |
 
-### 8. Massa de dados externa com SharedArray (Data Driven Test)
+Também tem `PRE_ALLOCATED_VUS`, `MAX_VUS` e `REPORT_DIR`. Uso: `k6 run -e VUS=20 test/k6/main.test.js`.
 
-Arquivos: [`test/k6/lib/test-data.js`](test/k6/lib/test-data.js) e
-[`test/k6/data/`](test/k6/data/).
+### Massa de dados com SharedArray (data driven)
+
+Os arquivos ficam em `test/k6/data/` e são carregados em `test/k6/lib/test-data.js`:
 
 ```js
 export const customers = new SharedArray('customers', () => JSON.parse(open('../data/customers.json')));
@@ -272,51 +189,43 @@ export const searches = new SharedArray('searches', () => JSON.parse(open('../da
 export const categories = new SharedArray('categories', () => JSON.parse(open('../data/categories.json')));
 ```
 
-- `customers.json` — 99 clientes existentes na API; em `customer-account.flow.js` cada iteração
-  faz login com um cliente diferente (`customers[exec.scenario.iterationInTest % customers.length]`).
-- `searches.json` — termos de busca e faixas de preço usados em `GET /search/products`.
-- `categories.json` — categorias usadas no filtro de `GET /products?category=`.
+- `customers.json` tem os 99 clientes que já existem na API. No `customer-account.flow.js` cada
+  iteração faz login com um cliente diferente;
+- `searches.json` tem os termos e faixas de preço da busca;
+- `categories.json` tem as categorias usadas no filtro do `GET /products`.
 
-O `SharedArray` carrega o arquivo uma única vez e compartilha a mesma cópia em memória entre
-todos os VUs.
+### Função setup
 
-### 9. Função `setup`
-
-Arquivo: [`test/k6/main.test.js`](test/k6/main.test.js).
+Em `test/k6/main.test.js`. Roda uma vez antes da carga: confere se a API está no ar
+(`GET /status`), faz login com o admin e cria uma categoria. Retorna `{ adminToken, categoryId }`,
+que chega como parâmetro nas funções dos cenários e é usado pelo fluxo de admin.
 
 ```js
 export function setup() {
   if (getStatus().status !== 200) fail(`API indisponível em ${ENV.BASE_URL}`);
   const adminToken = login(ENV.ADMIN_EMAIL, ENV.ADMIN_PASSWORD);
   ...
-  const categoryRes = createCategory(adminToken, buildCategoryName());
   return { adminToken, categoryId };
 }
 ```
 
-Executa uma única vez antes da carga: verifica se a API está no ar (`GET /status`), autentica o
-administrador e cria uma categoria com nome único. O objeto retornado chega como parâmetro
-(`setupData`) em `closedModel(setupData)` / `openModel(setupData)` e é usado pela jornada de
-administração.
+### Métricas customizadas
 
-### 10. Métricas customizadas
+Definidas em `test/k6/lib/metrics.js`:
 
-Arquivo: [`test/k6/lib/metrics.js`](test/k6/lib/metrics.js).
+- `purchase_flow_duration` (Trend): tempo do fluxo de compra inteiro, em `purchase.flow.js`;
+- `browse_flow_duration` (Trend): tempo da navegação no catálogo, em `browse-catalog.flow.js`;
+- `login_success_rate` (Rate): logins com sucesso, em `auth.requests.js`;
+- `order_success_rate` (Rate): pedidos criados com sucesso, em `purchase.flow.js`;
+- `users_registered_total` e `orders_created_total` (Counter);
+- `app_server_errors_total` (Counter): respostas 5xx com a tag do endpoint, em `http-client.js`;
+- `last_order_total` (Gauge): valor do último pedido.
 
-| Métrica | Tipo | Onde é alimentada |
-|---|---|---|
-| `purchase_flow_duration` | Trend | `purchase.flow.js` — tempo total da jornada de compra |
-| `browse_flow_duration` | Trend | `browse-catalog.flow.js` — tempo total da navegação |
-| `login_success_rate` | Rate | `auth.requests.js` — logins bem-sucedidos |
-| `order_success_rate` | Rate | `purchase.flow.js` — pedidos criados com sucesso |
-| `users_registered_total` | Counter | `auth.requests.js` — usuários cadastrados |
-| `orders_created_total` | Counter | `purchase.flow.js` — pedidos criados |
-| `app_server_errors_total` | Counter | `http-client.js` — respostas 5xx, com tag `endpoint` |
-| `last_order_total` | Gauge | `purchase.flow.js` — valor do último pedido |
+### Modelo fechado
 
-### 11. Carga com modelo fechado (quantidade de VUs)
-
-Arquivo: [`test/k6/config/options.js`](test/k6/config/options.js) — cenário `closed_model`.
+Cenário `closed_model` em `test/k6/config/options.js`, com executor `ramping-vus`. A carga é a
+quantidade de usuários virtuais (até 10). Cada VU só começa outra iteração quando termina a
+anterior.
 
 ```js
 const closedModel = {
@@ -328,13 +237,11 @@ const closedModel = {
 };
 ```
 
-A carga é definida pela quantidade de usuários virtuais (até `VUS`, padrão 10). Cada VU só
-inicia uma nova iteração quando termina a anterior; por isso, se a API ficar lenta, o
-throughput cai junto.
+### Modelo aberto
 
-### 12. Carga com modelo aberto (throughput)
-
-Arquivo: [`test/k6/config/options.js`](test/k6/config/options.js) — cenário `open_model`.
+Cenário `open_model` no mesmo arquivo, com executor `ramping-arrival-rate`. Aqui a carga é a
+taxa de chegada (até 15 iterações por segundo), e o k6 vai alocando VUs pra manter essa taxa mesmo
+se a API demorar pra responder.
 
 ```js
 const openModel = {
@@ -348,53 +255,39 @@ const openModel = {
 };
 ```
 
-A carga é definida pela taxa de chegada: até `RATE` (padrão 15) novas iterações **por segundo**,
-independentemente do tempo de resposta. O k6 aloca VUs conforme necessário (até `MAX_VUS`) para
-manter o throughput. Com `TEST_TYPE=all` o modelo aberto começa depois do fechado (`startTime`).
+Quando `TEST_TYPE=all`, o aberto começa depois que o fechado termina (`startTime`).
 
-### 13. Modularização
+### Modularização
 
-O arquivo principal [`main.test.js`](test/k6/main.test.js) apenas orquestra; o resto é dividido
-em camadas reutilizáveis:
+O `main.test.js` só junta as peças. O resto foi separado por responsabilidade (`config/`, `lib/`,
+`requests/` e `flows/`) e importado com `import`/`export`. Por exemplo, o `purchase.flow.js`
+importa `register` e `login` de `requests/auth.requests.js` e `buildUser` de
+`lib/data-factory.js`. As requests ficam separadas dos fluxos, então dá pra montar um fluxo novo
+reaproveitando as mesmas funções.
 
-- `config/` — configuração (variáveis de ambiente, endpoints, cenários e thresholds);
-- `lib/` — utilitários (cliente HTTP, geração de dados, SharedArray, métricas, think time, resumo);
-- `requests/` — uma função por endpoint, com seus checks (agrupadas por recurso da API);
-- `flows/` — jornadas de usuário que combinam as requests.
+## Relatórios
 
-Os módulos são importados com `import`/`export` (ES Modules) — por exemplo, `purchase.flow.js`
-importa `register`/`login` de `requests/auth.requests.js` e `buildUser` de `lib/data-factory.js`.
+Na pasta `reports/`:
 
----
+- `dashboard.html`: web dashboard da execução completa (fechado + aberto). É o arquivo da entrega;
+- `closed-model/` e `open-model/`: execuções separadas de cada modelo, usadas no bônus;
+- em cada uma tem também o `summary.json`, o `slo-report.md` (tabela por endpoint, gerada no
+  `handleSummary`) e o log do terminal.
 
-## Relatórios gerados
+## Bônus
 
-Cada execução grava em `reports/`:
+Encontrei 4 endpoints fora do SLO. Números da execução com o modelo aberto
+(`reports/open-model/slo-report.md`):
 
-| Arquivo | Conteúdo |
-|---|---|
-| `dashboard.html` | Web dashboard do k6 (quando executado com `K6_WEB_DASHBOARD_EXPORT`) |
-| `summary.json` | Todas as métricas da execução (gerado pelo `handleSummary`) |
-| `slo-report.md` | Tabela de SLO por endpoint (média, p95, % de erros, OK/VIOLADO) |
+| Endpoint | Média | p(95) | Erros |
+|---|---:|---:|---:|
+| GET /search/products | 1054 ms | 2005 ms | 0% |
+| GET /products | 509 ms | 802 ms | 0% |
+| POST /orders | 52 ms | 53 ms | 89,8% |
+| GET /orders | 52 ms | 54 ms | 23,5% |
 
-A pasta já contém os relatórios das execuções usadas na entrega:
+Os dois primeiros passam do limite de latência e os dois últimos passam do limite de erros (a API
+responde 503). Os outros 14 endpoints ficaram dentro do SLO.
 
-- `reports/dashboard.html` — **web dashboard da execução completa** (modelo fechado + aberto, `TEST_TYPE=all`);
-- `reports/closed-model/` — execução apenas com o modelo fechado (carga baixa);
-- `reports/open-model/` — execução apenas com o modelo aberto (carga alta).
-
-## Bônus — endpoints fora do SLO
-
-O teste identificou **4 endpoints** que violam o SLO (média ≤ 400 ms e erros ≤ 1%). Resultado
-da execução com o modelo aberto (`reports/open-model/slo-report.md`):
-
-| Endpoint | Média | p(95) | Erros | Violação |
-|---|---:|---:|---:|---|
-| `GET /search/products` | **1.054 ms** | 2.005 ms | 0% | Latência |
-| `GET /products` | **509,68 ms** | 802 ms | 0% | Latência |
-| `POST /orders` | 51,98 ms | 53 ms | **89,84%** (HTTP 503) | Erros |
-| `GET /orders` | 51,93 ms | 54 ms | **23,53%** (HTTP 503) | Erros |
-
-Os outros 14 endpoints ficaram dentro do SLO. O documento completo, com as requests realizadas,
-trechos do código, métricas do k6, comparação carga baixa × carga alta, prints do dashboard e
-reprodução com curl está em **[`docs/EVIDENCIAS-BONUS.md`](docs/EVIDENCIAS-BONUS.md)**.
+As evidências (requests, código, métricas, prints do dashboard e reprodução com curl) estão em
+[docs/EVIDENCIAS-BONUS.md](docs/EVIDENCIAS-BONUS.md).

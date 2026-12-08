@@ -1,7 +1,7 @@
 import { ENV } from './env.js';
 import { LOAD_ENDPOINTS } from './endpoints.js';
 
-// Converte '30s', '1m', '1m30s' em segundos (usado para encadear os cenários).
+// '1m30s' -> 90 (pra calcular o startTime do cenário aberto)
 function toSeconds(duration) {
   let total = 0;
   const re = /(\d+(?:\.\d+)?)(ms|s|m|h)/g;
@@ -13,20 +13,16 @@ function toSeconds(duration) {
   return total;
 }
 
-// ---------------------------------------------------------------------------
-// RAMPUP E RAMPDOWN (stages): sobe a carga, mantém um platô e desce a carga.
-// ---------------------------------------------------------------------------
+// rampup, platô e rampdown
 function stages(target) {
   return [
-    { duration: ENV.RAMP_UP, target }, // rampup
-    { duration: ENV.PLATEAU, target }, // platô (carga sustentada)
-    { duration: ENV.RAMP_DOWN, target: 0 }, // rampdown
+    { duration: ENV.RAMP_UP, target },
+    { duration: ENV.PLATEAU, target },
+    { duration: ENV.RAMP_DOWN, target: 0 },
   ];
 }
 
-// MODELO FECHADO: a carga é definida pela QUANTIDADE DE USUÁRIOS VIRTUAIS.
-// Um novo ciclo só começa quando o VU termina o anterior, então o throughput
-// cai sozinho quando a API fica lenta.
+// Modelo fechado: carga por quantidade de VUs
 const closedModel = {
   executor: 'ramping-vus',
   exec: 'closedModel',
@@ -36,9 +32,7 @@ const closedModel = {
   tags: { load_model: 'closed' },
 };
 
-// MODELO ABERTO: a carga é definida por THROUGHPUT (iterações por segundo).
-// O k6 inicia novas iterações no ritmo configurado, independentemente de a API
-// estar respondendo rápido ou devagar.
+// Modelo aberto: carga por throughput (iterações/s), não espera a API responder
 const openModel = {
   executor: 'ramping-arrival-rate',
   exec: 'openModel',
@@ -54,7 +48,7 @@ function buildScenarios() {
   if (ENV.TEST_TYPE === 'closed') return { closed_model: closedModel };
   if (ENV.TEST_TYPE === 'open') return { open_model: openModel };
 
-  // 'all': roda o modelo fechado e, em seguida, o modelo aberto.
+  // all: roda o fechado e depois o aberto
   const closedDuration =
     toSeconds(ENV.RAMP_UP) + toSeconds(ENV.PLATEAU) + toSeconds(ENV.RAMP_DOWN) + 15;
   return {
@@ -63,20 +57,16 @@ function buildScenarios() {
   };
 }
 
-// ---------------------------------------------------------------------------
-// THRESHOLDS: critérios de aprovação/reprovação do teste.
-// ---------------------------------------------------------------------------
 function buildThresholds() {
   const avg = `avg<${ENV.SLO_AVG_MS}`;
   const errors = `rate<${ENV.SLO_ERROR_RATE}`;
 
   const thresholds = {
-    // SLO global
     http_req_duration: [avg, 'p(95)<1000'],
     http_req_failed: [errors],
     checks: ['rate>0.95'],
 
-    // Thresholds sobre as MÉTRICAS CUSTOMIZADAS
+    // métricas customizadas
     purchase_flow_duration: ['p(95)<4000'],
     login_success_rate: ['rate>0.99'],
     order_success_rate: ['rate>0.99'],
@@ -84,12 +74,11 @@ function buildThresholds() {
     app_server_errors_total: ['count<1'],
   };
 
-  // SLO por endpoint: duração média <= 400 ms e taxa de erros <= 1%.
-  // Além de validar o SLO, isso faz o k6 exibir as métricas de cada endpoint no resumo.
+  // SLO por endpoint (média <= 400ms e erros <= 1%)
   LOAD_ENDPOINTS.forEach((endpoint) => {
     thresholds[`http_req_duration{endpoint:${endpoint}}`] = [avg];
     thresholds[`http_req_failed{endpoint:${endpoint}}`] = [errors];
-    thresholds[`http_reqs{endpoint:${endpoint}}`] = ['count>=0']; // apenas para exibir o volume no resumo
+    thresholds[`http_reqs{endpoint:${endpoint}}`] = ['count>=0']; // só pra aparecer no resumo
   });
 
   return thresholds;

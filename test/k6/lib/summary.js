@@ -4,7 +4,7 @@ import { LOAD_ENDPOINTS } from '../config/endpoints.js';
 
 const fmt = (n, digits = 2) => (typeof n === 'number' ? n.toFixed(digits) : '-');
 
-// Monta uma tabela com o SLO de cada endpoint (duração média e taxa de erros).
+// tabela com média e % de erros de cada endpoint
 function sloReport(data) {
   const rows = LOAD_ENDPOINTS.map((endpoint) => {
     const duration = data.metrics[`http_req_duration{endpoint:${endpoint}}`];
@@ -46,7 +46,6 @@ function sloReport(data) {
   return lines.join('\n');
 }
 
-// handleSummary: imprime o resumo padrão no terminal e grava relatórios em arquivo.
 export function buildSummary(data) {
   const slo = sloReport(data);
   return {

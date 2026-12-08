@@ -22,7 +22,7 @@ export function register(user) {
   return res;
 }
 
-// Retorna o token JWT para ser REAPROVEITADO nas próximas requests autenticadas.
+// retorna o token pra usar nas outras requests
 export function login(email, password) {
   const res = request('POST', '/auth/login', { endpoint: ENDPOINTS.LOGIN, body: { email, password } });
   const token = json(res, 'token');

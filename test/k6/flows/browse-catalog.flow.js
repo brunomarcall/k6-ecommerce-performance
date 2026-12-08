@@ -11,8 +11,7 @@ import {
   searchProducts,
 } from '../requests/catalog.requests.js';
 
-// Visitante anônimo navegando pelo catálogo.
-// Os filtros vêm dos arquivos de massa de dados (SharedArray).
+// visitante sem login navegando no catálogo
 export function browseCatalogFlow() {
   group('Navegar no catálogo', () => {
     const start = Date.now();
@@ -28,7 +27,7 @@ export function browseCatalogFlow() {
     const res = searchProducts({ q: search.term, minPrice: search.minPrice, maxPrice: search.maxPrice, limit: 20 });
     thinkTime();
 
-    // Reaproveita o id de um produto retornado pela busca para abrir o detalhe e o estoque
+    // usa um produto que veio na busca
     const items = json(res, 'items') || [];
     const productId = items.length ? randomItem(items).id : 1 + Math.floor(Math.random() * 5000);
     getProduct(productId);

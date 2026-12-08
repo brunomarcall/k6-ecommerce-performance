@@ -1,17 +1,14 @@
 import { SharedArray } from 'k6/data';
 
-// DATA DRIVEN TEST com SHARED ARRAY
-// Os arquivos JSON são lidos uma única vez (no init) e compartilhados entre todos
-// os VUs em memória, em vez de cada VU carregar sua própria cópia.
-// Caminhos relativos a este arquivo.
+// Massa de dados lida com SharedArray (carrega uma vez e compartilha entre os VUs)
 
-// Clientes já existentes na API (cliente1..cliente99@ecommerce.local) -> fluxo de conta
+// clientes que já existem na API (cliente1 a cliente99)
 export const customers = new SharedArray('customers', () => JSON.parse(open('../data/customers.json')));
 
-// Termos de busca e faixas de preço -> GET /search/products
+// termos de busca e faixa de preço
 export const searches = new SharedArray('searches', () => JSON.parse(open('../data/searches.json')));
 
-// Categorias usadas para filtrar a listagem -> GET /products?category=
+// categorias pro filtro de /products
 export const categories = new SharedArray('categories', () => JSON.parse(open('../data/categories.json')));
 
 export const randomItem = (list) => list[Math.floor(Math.random() * list.length)];

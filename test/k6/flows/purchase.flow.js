@@ -9,14 +9,13 @@ import { addCartItem, clearCart, getCart } from '../requests/cart.requests.js';
 import { searchProducts } from '../requests/catalog.requests.js';
 import { createOrder, getOrder, updateOrderStatus } from '../requests/orders.requests.js';
 
-// Sessão do VU: cada VU cadastra o SEU PRÓPRIO usuário (dados únicos) uma única vez
-// e reaproveita o token nas iterações seguintes. Assim cada VU tem um carrinho
-// exclusivo e não interfere no carrinho de outro VU.
+// Cada VU cria o próprio usuário uma vez e guarda o token.
+// Se os VUs usassem o mesmo usuário, um ia mexer no carrinho do outro.
 let session = null;
 
 function ensureSession() {
   if (session) return session;
-  const user = buildUser(); // dados dinâmicos e únicos
+  const user = buildUser();
   const res = register(user);
   if (res.status !== 201) return null;
   const token = login(user.email, user.password);
@@ -25,7 +24,7 @@ function ensureSession() {
   return session;
 }
 
-// Jornada de compra completa: busca -> carrinho -> pedido -> acompanhamento.
+// busca, carrinho, pedido e consulta do pedido
 export function purchaseFlow() {
   group('Compra', () => {
     const start = Date.now();
@@ -34,7 +33,6 @@ export function purchaseFlow() {
     const { token } = current;
     thinkTime();
 
-    // Reaproveita um produto retornado pela busca para colocar no carrinho
     const search = randomItem(searches);
     const searchRes = searchProducts({ q: search.term, limit: 50 });
     const inStock = (json(searchRes, 'items') || []).filter((p) => p.stock > 0);
@@ -50,14 +48,13 @@ export function purchaseFlow() {
     orderSuccessRate.add(created);
 
     if (created) {
-      // Reaproveita o id do pedido criado nas próximas requests
       const orderId = json(orderRes, 'id');
       ordersCreated.add(1);
       lastOrderTotal.add(json(orderRes, 'total') || 0);
       getOrder(token, orderId);
       updateOrderStatus(token, orderId, 'PAID');
     } else {
-      // Pedido falhou: esvazia o carrinho para a próxima iteração começar limpa
+      // se o pedido falhou limpa o carrinho pra próxima iteração
       clearCart(token);
     }
 
