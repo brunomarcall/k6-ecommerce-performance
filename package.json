@@ -1,0 +1,13 @@
+{
+  "name": "k6-ecommerce-performance",
+  "version": "1.0.0",
+  "description": "Testes de performance com k6 para a API ecommerce_performance_lab_api",
+  "private": true,
+  "scripts": {
+    "test": "k6 run test/k6/main.test.js",
+    "test:closed": "k6 run -e TEST_TYPE=closed test/k6/main.test.js",
+    "test:open": "k6 run -e TEST_TYPE=open test/k6/main.test.js",
+    "test:smoke": "k6 run -e TEST_TYPE=closed -e VUS=2 -e RAMP_UP=5s -e PLATEAU=10s -e RAMP_DOWN=5s test/k6/main.test.js",
+    "test:dashboard": "K6_WEB_DASHBOARD=true K6_WEB_DASHBOARD_EXPORT=reports/dashboard.html k6 run test/k6/main.test.js"
+  }
+}

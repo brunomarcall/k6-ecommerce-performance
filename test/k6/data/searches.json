@@ -1,0 +1,52 @@
+[
+  {
+    "term": "Notebook",
+    "minPrice": 100,
+    "maxPrice": 3000
+  },
+  {
+    "term": "Smartphone",
+    "minPrice": 50,
+    "maxPrice": 2500
+  },
+  {
+    "term": "Headphone",
+    "minPrice": 200,
+    "maxPrice": 5000
+  },
+  {
+    "term": "Gaming Keyboard",
+    "minPrice": 50,
+    "maxPrice": 4000
+  },
+  {
+    "term": "Monitor",
+    "minPrice": 500,
+    "maxPrice": 5600
+  },
+  {
+    "term": "Livro",
+    "minPrice": 49,
+    "maxPrice": 1500
+  },
+  {
+    "term": "Cadeira",
+    "minPrice": 300,
+    "maxPrice": 5000
+  },
+  {
+    "term": "Camera",
+    "minPrice": 100,
+    "maxPrice": 3500
+  },
+  {
+    "term": "Smart TV",
+    "minPrice": 1000,
+    "maxPrice": 5600
+  },
+  {
+    "term": "Running Shoes",
+    "minPrice": 49,
+    "maxPrice": 2000
+  }
+]
